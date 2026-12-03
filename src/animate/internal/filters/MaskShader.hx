@@ -74,7 +74,7 @@ class MaskShader extends GraphicsShader
 
 		// Preparing the shader and extra bitmaps needed
 		var shader = shader.setup(masked, masker, rect.x, rect.y);
-		var maskedClone = masked.clone(false);
+		var maskedClone = #if lime_bgfx masked.clone(false) #else masked.clone() #end;
 
 		// Render the mask
 		FilterRenderer.renderWithShader(masked, maskedClone, shader);

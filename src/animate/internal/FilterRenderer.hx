@@ -29,7 +29,7 @@ import openfl.utils.ObjectPool;
 #if !flash
 import animate.internal.filters.MaskShader;
 import openfl.display.Graphics;
-import openfl.display.Context3DRenderer;
+import animate.internal.AnimateRenderer;
 import openfl.display.Shader;
 import openfl.display._internal.Context3DGraphics;
 #else
@@ -40,7 +40,11 @@ import flixel.util.FlxColor;
 #if !flash
 @:access(flixel.FlxCamera)
 @:access(flixel.graphics.frames.FlxFrame)
+#if lime_bgfx
 @:access(openfl.display.Context3DRenderer)
+#else
+@:access(openfl.display.OpenGLRenderer)
+#end
 @:access(openfl.display.Stage)
 @:access(openfl.display3D.Context3D)
 @:access(openfl.geom.Rectangle)
@@ -180,7 +184,7 @@ class FilterRenderer
 
 		// BGFX has readTexture but it's async and doesn't give results until a frame later or so
 		// So for now there's no proper way to read back the graphics to the CPU for software filtering...
-		if (context.isOpenGL)
+		if (AnimateRendererTools.isOpenGL(context))
 		{
 			var gl = renderer.__gl;
 			var renderBuffer = bmp.getTexture(context);
@@ -406,15 +410,15 @@ class FilterRenderer
 
 		var point = Point.__pool.get();
 
-		// #if desktop
+		#if (desktop || lime_bgfx)
 		for (filter in filters)
 		{
 			if (filter != null)
 				bitmap = __renderGpuFilter(filter, bitmap, bitmap2, bitmap3);
 		}
-		// #end
+		#end
 
-		if (renderer.__context3D.isOpenGL)
+		if (AnimateRendererTools.isOpenGL(renderer.__context3D))
 		{
 			var gl = renderer.__gl;
 			var renderBuffer = bitmap.getTexture(renderer.__context3D);
@@ -425,13 +429,13 @@ class FilterRenderer
 			bitmap.__textureVersion = -1;
 		}
 
-		// #if !desktop
+		#if (!desktop || lime_bgfx)
 		for (filter in filters)
 		{
 			if (filter != null)
 				bitmap = __renderCpuFilter(filter, bitmap, point);
 		}
-		// #end
+		#end
 
 		if (bitmap2 != bmp) // in case the filter reuses the bitmap due to not needing a second one
 			FlxDestroyUtil.dispose(bitmap2);
@@ -502,7 +506,7 @@ class FilterRenderer
 		target.__renderTransform.identity();
 		renderer.__renderFilterPass(bitmap, shader, true);
 
-		if (renderer.__context3D.isOpenGL)
+		if (AnimateRendererTools.isOpenGL(renderer.__context3D))
 		{
 			var gl = renderer.__gl;
 			var renderBuffer = target.getTexture(renderer.__context3D);
@@ -513,14 +517,14 @@ class FilterRenderer
 		}
 	}
 
-	static var renderer(get, null):Context3DRenderer;
+	static var renderer(get, null):AnimateRenderer;
 
 	static function get_renderer()
 		return (renderer != null) ? renderer : (renderer = __createRenderer());
 
-	static function __createRenderer():Context3DRenderer
+	static function __createRenderer():AnimateRenderer
 	{
-		var renderer = new Context3DRenderer(FlxG.game.stage.context3D);
+		var renderer = new AnimateRenderer(FlxG.game.stage.context3D);
 		renderer.__worldTransform = new Matrix();
 		renderer.__worldColorTransform = new ColorTransform();
 		return renderer;
