@@ -343,6 +343,89 @@ class FlxAnimateController extends FlxAnimationController
 		return mainTimeline.findFrameLabelIndices(label);
 	}
 
+	public function hasFrameLabel(label:String):Bool
+	{
+		if (!hasAnimateAtlas)
+			return false;
+		if (getDefaultTimeline().hasFrameLabel(label))
+			return true;
+		for (timeline in getCollectionTimelines())
+		{
+			if (timeline.hasFrameLabel(label))
+				return true;
+		}
+		return false;
+	}
+
+	public function hasSymbol(symbolName:String):Bool
+	{
+		return hasAnimateAtlas && _animate.library.existsSymbol(symbolName);
+	}
+
+	public function getFrameLabels():Array<String>
+	{
+		return hasAnimateAtlas ? _animate.library.getFrameLabels() : [];
+	}
+
+	public function listSymbols():Array<String>
+	{
+		return hasAnimateAtlas ? _animate.library.listSymbols() : [];
+	}
+
+	public function addByFrameLabelIfFound(name:String, label:String, ?frameRate:Float, ?looped:Bool = true, ?flipX:Bool, ?flipY:Bool):Bool
+	{
+		if (!hasFrameLabel(label))
+			return false;
+		addByFrameLabel(name, label, frameRate, looped, flipX, flipY);
+		return exists(name);
+	}
+
+	public function addBySymbolIfFound(name:String, symbolName:String, ?frameRate:Float, ?looped:Bool = true, ?flipX:Bool, ?flipY:Bool):Bool
+	{
+		if (!hasSymbol(symbolName))
+			return false;
+		addBySymbol(name, symbolName, frameRate, looped, flipX, flipY);
+		return exists(name);
+	}
+
+	public function playFrameLabel(label:String, force:Bool = false, ?looped:Bool = false, ?frameRate:Float):Bool
+	{
+		if (!exists(label) && !addByFrameLabelIfFound(label, label, frameRate, looped))
+			return false;
+		play(label, force);
+		return true;
+	}
+
+	public function playSymbol(symbolName:String, force:Bool = false, ?looped:Bool = false, ?frameRate:Float):Bool
+	{
+		if (!exists(symbolName) && !addBySymbolIfFound(symbolName, symbolName, frameRate, looped))
+			return false;
+		play(symbolName, force);
+		return true;
+	}
+
+	public var currentFrameLabel(get, never):String;
+
+	function get_currentFrameLabel():String
+	{
+		if (!isAnimate || _animate.timeline == null)
+			return "";
+		return _animate.timeline.getFrameLabelAtIndex(_animate.timeline.currentFrame);
+	}
+
+	public function addAllFrameLabels(?frameRate:Float, ?looped:Bool = false):Array<String>
+	{
+		var added:Array<String> = [];
+		for (label in getFrameLabels())
+		{
+			if (exists(label))
+				continue;
+			if (addByFrameLabelIfFound(label, label, frameRate, looped))
+				added.push(label);
+		}
+		return added;
+	}
+
 	override function set_frameIndex(frame:Int):Int
 	{
 		if (!isAnimate)

@@ -161,6 +161,88 @@ class Timeline implements IFlxDestroyable
 		return "";
 	}
 
+	public function getFrameLabels():Array<String>
+	{
+		var labels:Array<{name:String, index:Int}> = [];
+		var seen:Map<String, Bool> = [];
+		for (layer in layers)
+		{
+			if (layer.frames == null)
+				continue;
+			for (frame in layer.frames)
+			{
+				var name:String = frame.name.rtrim();
+				if (name.length == 0 || seen.exists(name))
+					continue;
+				seen.set(name, true);
+				labels.push({name: name, index: frame.index});
+			}
+		}
+		labels.sort((a, b) -> a.index - b.index);
+		return [for (label in labels) label.name];
+	}
+
+	public function hasFrameLabel(label:String):Bool
+	{
+		return findFrameLabel(label) != null;
+	}
+
+	public function findFrameLabel(label:String):Null<Frame>
+	{
+		for (layer in layers)
+		{
+			if (layer.frames == null)
+				continue;
+			for (frame in layer.frames)
+			{
+				if (frame.name.rtrim() == label)
+					return frame;
+			}
+		}
+		return null;
+	}
+
+	public function getFrameLabelRange(label:String):Null<{start:Int, end:Int}>
+	{
+		var frame:Null<Frame> = findFrameLabel(label);
+		if (frame == null)
+			return null;
+		return {start: frame.index, end: frame.index + Std.int(Math.max(1, frame.duration)) - 1};
+	}
+
+	public function getFramesWithKeyword(keyword:String, ignoreCase:Bool = false):Array<Frame>
+	{
+		var result:Array<Frame> = [];
+		var target:String = ignoreCase ? keyword.toLowerCase() : keyword;
+		for (layer in layers)
+		{
+			if (layer.frames == null)
+				continue;
+			for (frame in layer.frames)
+			{
+				var name:String = ignoreCase ? frame.name.toLowerCase() : frame.name;
+				if (name.length > 0 && name.contains(target))
+					result.push(frame);
+			}
+		}
+		return result;
+	}
+
+	public function getLayerNames():Array<String>
+	{
+		return [for (layer in layers) layer.name];
+	}
+
+	public function setLayerVisible(name:OneOfTwo<Int, String>, visible:Bool):Bool
+	{
+		var layer:Null<Layer> = getLayer(name);
+		if (layer == null)
+			return false;
+		layer.visible = visible;
+		clearBoundsCache();
+		return true;
+	}
+
 	/**
 	 * Gets the list of indices of a frame label to be found from a timeline.
 	 *

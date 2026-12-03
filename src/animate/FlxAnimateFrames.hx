@@ -193,10 +193,101 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		if (name.contains("/")) // Look for the shortcut name if the symbol is contained in a folder
 		{
 			final shortcut:String = name.split("/").pop();
-			return dictionary.exists(shortcut);
+			if (dictionary.exists(shortcut))
+				return true;
+		}
+
+		if (_symbolDictionary != null)
+		{
+			for (i in 0..._symbolDictionary.length)
+			{
+				if (_symbolDictionary[i].SN == name)
+					return true;
+			}
+		}
+
+		if (_libraryList != null && _libraryList.contains(name))
+			return true;
+
+		if (addedCollections != null)
+		{
+			for (collection in addedCollections)
+			{
+				if (collection != null && collection.dictionary != null && collection.existsSymbol(name))
+					return true;
+			}
 		}
 
 		return false;
+	}
+
+	public function listSymbols(includeCollections:Bool = true):Array<String>
+	{
+		var names:Array<String> = [];
+		var seen:Map<String, Bool> = [];
+		inline function push(name:String):Void
+		{
+			if (name != null && name.length > 0 && !seen.exists(name))
+			{
+				seen.set(name, true);
+				names.push(name);
+			}
+		}
+		if (dictionary != null)
+		{
+			for (name in dictionary.keys())
+				push(name);
+		}
+		if (_symbolDictionary != null)
+		{
+			for (i in 0..._symbolDictionary.length)
+				push(_symbolDictionary[i].SN);
+		}
+		if (_libraryList != null)
+		{
+			for (name in _libraryList)
+				push(name);
+		}
+		if (includeCollections && addedCollections != null)
+		{
+			for (collection in addedCollections)
+			{
+				if (collection == null)
+					continue;
+				for (name in collection.listSymbols(true))
+					push(name);
+			}
+		}
+		names.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
+		return names;
+	}
+
+	public function findSymbols(keyword:String, ignoreCase:Bool = false):Array<String>
+	{
+		var target:String = ignoreCase ? keyword.toLowerCase() : keyword;
+		return [
+			for (name in listSymbols())
+				if ((ignoreCase ? name.toLowerCase() : name).contains(target)) name
+		];
+	}
+
+	public function getFrameLabels(includeCollections:Bool = true):Array<String>
+	{
+		var labels:Array<String> = timeline != null ? timeline.getFrameLabels() : [];
+		if (includeCollections && addedCollections != null)
+		{
+			for (collection in addedCollections)
+			{
+				if (collection == null || collection.timeline == null)
+					continue;
+				for (label in collection.timeline.getFrameLabels())
+				{
+					if (!labels.contains(label))
+						labels.push(label);
+				}
+			}
+		}
+		return labels;
 	}
 
 	/**
