@@ -10,6 +10,7 @@ import flixel.math.FlxRect;
 import flixel.util.FlxColor;
 import flixel.util.FlxDestroyUtil;
 import flixel.util.typeLimit.OneOfTwo;
+import openfl.geom.ColorTransform;
 
 using flixel.util.FlxColorTransformUtil;
 
@@ -195,6 +196,7 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 	}
 
 	var _drawCommand:AnimateDrawCommand;
+	var _tintTransform:ColorTransform = new ColorTransform();
 
 	override function draw(camera:FlxCamera, index:Int, frameIndex:Int, parentMatrix:FlxMatrix, ?command:AnimateDrawCommand):Void
 	{
@@ -213,6 +215,41 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 
 		if (!drawCommand.isVisible())
 			return;
+
+		final owner:Null<FlxAnimate> = command != null ? command.parentSprite : null;
+		if (owner != null && owner.hasSymbolOverrides && libraryItem != null)
+		{
+			final name:String = libraryItem.name;
+			if (owner.hiddenSymbols.exists(name))
+				return;
+
+			final tint:Null<ColorTransform> = owner.symbolColors.get(name);
+			if (tint != null)
+			{
+				if (drawCommand.transform != null)
+					_tintTransform.setMultipliers(drawCommand.transform.redMultiplier, drawCommand.transform.greenMultiplier, drawCommand.transform.blueMultiplier,
+						drawCommand.transform.alphaMultiplier);
+				else
+					_tintTransform.setMultipliers(1, 1, 1, 1);
+				if (drawCommand.transform != null)
+					_tintTransform.setOffsets(drawCommand.transform.redOffset, drawCommand.transform.greenOffset, drawCommand.transform.blueOffset,
+						drawCommand.transform.alphaOffset);
+				else
+					_tintTransform.setOffsets(0, 0, 0, 0);
+				_tintTransform.concat(tint);
+				drawCommand.transform = _tintTransform;
+			}
+
+			final swap:Null<String> = owner.symbolSwaps.get(name);
+			if (swap != null && owner.library != null && owner.library.existsSymbol(swap))
+			{
+				final original:SymbolItem = libraryItem;
+				libraryItem = owner.library.getSymbol(swap);
+				_drawTimeline(camera, index, frameIndex, parentMatrix, drawCommand);
+				libraryItem = original;
+				return;
+			}
+		}
 
 		_drawTimeline(camera, index, frameIndex, parentMatrix, drawCommand);
 

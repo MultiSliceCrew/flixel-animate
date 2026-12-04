@@ -560,6 +560,84 @@ class FlxAnimate extends FlxSprite
 
 	static var _frameBoundsMatrix:FlxMatrix = new FlxMatrix();
 
+	public var symbolSwaps(default, null):Map<String, String> = [];
+	public var hiddenSymbols(default, null):Map<String, Bool> = [];
+	public var symbolColors(default, null):Map<String, openfl.geom.ColorTransform> = [];
+
+	@:allow(animate.internal.elements.SymbolInstance)
+	var hasSymbolOverrides(default, null):Bool = false;
+
+	public function swapSymbol(original:String, replacement:String):Bool
+	{
+		if (library == null || !library.existsSymbol(replacement))
+			return false;
+		if (original == replacement)
+			symbolSwaps.remove(original);
+		else
+			symbolSwaps.set(original, replacement);
+		refreshSymbolOverrides();
+		return true;
+	}
+
+	public function resetSymbol(original:String):Void
+	{
+		symbolSwaps.remove(original);
+		refreshSymbolOverrides();
+	}
+
+	public function setSymbolVisible(name:String, visible:Bool):Void
+	{
+		if (visible)
+			hiddenSymbols.remove(name);
+		else
+			hiddenSymbols.set(name, true);
+		refreshSymbolOverrides();
+	}
+
+	public function isSymbolVisible(name:String):Bool
+	{
+		return !hiddenSymbols.exists(name);
+	}
+
+	public function setSymbolColor(name:String, color:FlxColor, ?alpha:Float):Void
+	{
+		final transform = new openfl.geom.ColorTransform(color.redFloat, color.greenFloat, color.blueFloat, alpha == null ? 1 : alpha);
+		symbolColors.set(name, transform);
+		refreshSymbolOverrides();
+	}
+
+	public function setSymbolTransform(name:String, transform:openfl.geom.ColorTransform):Void
+	{
+		if (transform == null)
+			symbolColors.remove(name);
+		else
+			symbolColors.set(name, transform);
+		refreshSymbolOverrides();
+	}
+
+	public function clearSymbolColor(name:String):Void
+	{
+		symbolColors.remove(name);
+		refreshSymbolOverrides();
+	}
+
+	public function clearSymbolOverrides():Void
+	{
+		symbolSwaps.clear();
+		hiddenSymbols.clear();
+		symbolColors.clear();
+		refreshSymbolOverrides();
+	}
+
+	function refreshSymbolOverrides():Void
+	{
+		hasSymbolOverrides = symbolSwaps.keys().hasNext() || hiddenSymbols.keys().hasNext() || symbolColors.keys().hasNext();
+		#if !flash
+		if (checkRenderTexture())
+			_renderTextureDirty = true;
+		#end
+	}
+
 	/**
 	 * Returns the screen bounds of the current frame.
 	 *
