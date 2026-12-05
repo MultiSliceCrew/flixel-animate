@@ -183,6 +183,7 @@ class FlxAnimate extends FlxSprite
 
 	override function draw():Void
 	{
+		_drawFrameCount++;
 		if (!isAnimate)
 		{
 			super.draw();
@@ -626,7 +627,156 @@ class FlxAnimate extends FlxSprite
 		symbolSwaps.clear();
 		hiddenSymbols.clear();
 		symbolColors.clear();
+		symbolFrames.clear();
+		hasSymbolFrames = false;
 		refreshSymbolOverrides();
+	}
+
+	/**
+	 * Frames forced on nested symbols, by symbol name. A forced symbol stays on that frame
+	 * instead of following the parent timeline, which is handy for faces or mouths.
+	 */
+	public var symbolFrames(default, null):Map<String, Int> = [];
+
+	@:allow(animate.internal.elements.SymbolInstance)
+	var hasSymbolFrames(default, null):Bool = false;
+
+	public function setSymbolFrame(name:String, frame:Int):Void
+	{
+		symbolFrames.set(name, frame);
+		hasSymbolFrames = true;
+		markOverridesDirty();
+	}
+
+	/**
+	 * Forces a nested symbol to the first frame of one of its own frame labels.
+	 * @return False when the symbol or the label does not exist.
+	 */
+	public function setSymbolLabel(name:String, label:String):Bool
+	{
+		if (library == null || !library.existsSymbol(name))
+			return false;
+		final range = library.getSymbol(name).timeline.getFrameLabelRange(label);
+		if (range == null)
+			return false;
+		setSymbolFrame(name, range.start);
+		return true;
+	}
+
+	public function clearSymbolFrame(name:String):Void
+	{
+		symbolFrames.remove(name);
+		hasSymbolFrames = symbolFrames.keys().hasNext();
+		markOverridesDirty();
+	}
+
+	public function getSymbolLabels(name:String):Array<String>
+	{
+		if (library == null || !library.existsSymbol(name))
+			return [];
+		return library.getSymbol(name).timeline.getFrameLabels();
+	}
+
+	function markOverridesDirty():Void
+	{
+		#if !flash
+		if (checkRenderTexture())
+			_renderTextureDirty = true;
+		#end
+	}
+
+	/**
+	 * World positions of tracked symbols, updated every time the sprite draws.
+	 * Use them to attach other sprites, like a muzzle flash, to a part of the animation.
+	 */
+	public var trackedSymbols(default, null):Map<String, FlxPoint> = [];
+
+	final trackedMatrices:Map<String, FlxMatrix> = [];
+	final trackedFrames:Map<String, Int> = [];
+
+	@:allow(animate.internal.elements.SymbolInstance)
+	var hasSymbolTracking(default, null):Bool = false;
+
+	public function trackSymbol(name:String):Void
+	{
+		if (!trackedSymbols.exists(name))
+		{
+			trackedSymbols.set(name, FlxPoint.get(Math.NaN, Math.NaN));
+			trackedMatrices.set(name, new FlxMatrix());
+			trackedFrames.set(name, -1);
+		}
+		hasSymbolTracking = true;
+	}
+
+	public function untrackSymbol(name:String):Void
+	{
+		final point = trackedSymbols.get(name);
+		if (point != null)
+			point.put();
+		trackedSymbols.remove(name);
+		trackedMatrices.remove(name);
+		trackedFrames.remove(name);
+		hasSymbolTracking = trackedSymbols.keys().hasNext();
+	}
+
+	/**
+	 * The world position of a tracked symbol's pivot the last time it was drawn, or null when it
+	 * was not drawn in the last frame. Starts tracking the symbol when it was not tracked yet.
+	 */
+	public function getSymbolPosition(name:String, ?result:FlxPoint):Null<FlxPoint>
+	{
+		if (!trackedSymbols.exists(name))
+		{
+			trackSymbol(name);
+			return null;
+		}
+		if (trackedFrames.get(name) != _drawFrameCount)
+			return null;
+		final point = trackedSymbols.get(name);
+		if (Math.isNaN(point.x))
+			return null;
+		return (result ?? FlxPoint.get()).copyFrom(point);
+	}
+
+	/**
+	 * The full matrix of a tracked symbol in world space the last time it was drawn, so rotation and scale can be copied too.
+	 */
+	public function getSymbolMatrix(name:String, ?result:FlxMatrix):Null<FlxMatrix>
+	{
+		if (getSymbolPosition(name, _symbolPoint) == null)
+			return null;
+		final matrix = result ?? new FlxMatrix();
+		matrix.copyFrom(trackedMatrices.get(name));
+		return matrix;
+	}
+
+	public function getSymbolAngle(name:String):Float
+	{
+		final matrix = getSymbolMatrix(name, _symbolMatrix);
+		return matrix == null ? 0 : Math.atan2(matrix.b, matrix.a) * FlxAngle.TO_DEG;
+	}
+
+	static final _symbolPoint:FlxPoint = new FlxPoint();
+	static final _symbolMatrix:FlxMatrix = new FlxMatrix();
+
+	var _drawFrameCount:Int = 0;
+
+	@:allow(animate.internal.elements.SymbolInstance)
+	function recordSymbol(name:String, symbol:SymbolInstance, parentMatrix:FlxMatrix, camera:FlxCamera):Void
+	{
+		final point = trackedSymbols.get(name);
+		if (point == null || useRenderTexture)
+			return;
+		final matrix = trackedMatrices.get(name);
+		matrix.copyFrom(symbol.matrix);
+		matrix.concat(parentMatrix);
+		final scrollX = camera.scroll.x * scrollFactor.x;
+		final scrollY = camera.scroll.y * scrollFactor.y;
+		matrix.tx += scrollX;
+		matrix.ty += scrollY;
+		final pivot = symbol.transformationPoint;
+		point.set(matrix.transformX(pivot.x, pivot.y), matrix.transformY(pivot.x, pivot.y));
+		trackedFrames.set(name, _drawFrameCount);
 	}
 
 	function refreshSymbolOverrides():Void
@@ -685,6 +835,9 @@ class FlxAnimate extends FlxSprite
 		_renderTexture = FlxDestroyUtil.destroy(_renderTexture);
 		#end
 		anim = FlxDestroyUtil.destroy(anim);
+		for (point in trackedSymbols)
+			point.put();
+		trackedSymbols.clear();
 		library = null;
 		timeline = null;
 		stageBg = FlxDestroyUtil.destroy(stageBg);

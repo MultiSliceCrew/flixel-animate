@@ -217,6 +217,8 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 			return;
 
 		final owner:Null<FlxAnimate> = command != null ? command.parentSprite : null;
+		if (owner != null && owner.hasSymbolTracking && libraryItem != null)
+			owner.recordSymbol(libraryItem.name, this, parentMatrix, camera);
 		if (owner != null && owner.hasSymbolOverrides && libraryItem != null)
 		{
 			final name:String = libraryItem.name;
@@ -263,7 +265,12 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 	{
 		_mat.copyFrom(matrix);
 		_mat.concat(parentMatrix);
-		libraryItem.timeline.currentFrame = getFrameIndex(index, frameIndex);
+		final owner:Null<FlxAnimate> = command != null ? command.parentSprite : null;
+		final forced:Null<Int> = owner != null && owner.hasSymbolFrames ? owner.symbolFrames.get(libraryItem.name) : null;
+		if (forced != null)
+			libraryItem.timeline.currentFrame = forced < 0 ? 0 : (forced >= libraryItem.timeline.frameCount ? libraryItem.timeline.frameCount - 1 : forced);
+		else
+			libraryItem.timeline.currentFrame = getFrameIndex(index, frameIndex);
 		libraryItem.timeline.draw(camera, _mat, command);
 	}
 
