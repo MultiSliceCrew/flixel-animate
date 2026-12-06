@@ -256,13 +256,73 @@ class FlxAnimate extends FlxSprite
 		return false;
 	}
 
+	#if !flash
+	public var baked(default, null):Null<FlxAnimateBaker.BakedAtlas> = null;
+
+	public var useBaked:Bool = true;
+
+	public var bakedDraws(default, null):Int = 0;
+
+	public function bake(?animations:Array<String>, scale:Float = 1):Int
+	{
+		unbake();
+		if (!isAnimate)
+			return 0;
+		final previousFrame:Int = animation.frameIndex;
+		baked = FlxAnimateBaker.bake(this, animations, scale);
+		if (timeline != null && previousFrame >= 0 && previousFrame < timeline.frameCount)
+			timeline.currentFrame = previousFrame;
+		return baked != null ? baked.frameCount : 0;
+	}
+
+	public function unbake():Void
+	{
+		baked = FlxDestroyUtil.destroy(baked);
+		bakedDraws = 0;
+	}
+
+	public var isBaked(get, never):Bool;
+
+	inline function get_isBaked():Bool
+	{
+		return baked != null;
+	}
+
+	function drawBaked(camera:FlxCamera, bounds:FlxRect):Bool
+	{
+		if (baked == null || !useBaked || hasSymbolOverrides || renderStage)
+			return false;
+		final entry = baked.get(timeline, animation.frameIndex);
+		if (entry == null)
+			return false;
+		final matrix = _matrix;
+		prepareAnimateDrawMatrix(matrix, camera, bounds, true);
+		final local = _bakedMatrix;
+		local.identity();
+		local.scale(1 / entry.scale, 1 / entry.scale);
+		local.translate(entry.x - bounds.x, entry.y - bounds.y);
+		local.concat(matrix);
+		camera.drawPixels(entry.frame, null, local, colorTransform, blend, antialiasing, shader);
+		bakedDraws++;
+		return true;
+	}
+
+	static final _bakedMatrix:FlxMatrix = new FlxMatrix();
+	#end
+
 	function drawAnimate(camera:FlxCamera):Void
 	{
-		final willUseRenderTexture = checkRenderTexture();
-		final matrix = _matrix;
-
 		@:privateAccess
 		var bounds = timeline._bounds;
+
+		#if !flash
+		timeline.currentFrame = animation.frameIndex;
+		if (drawBaked(camera, bounds))
+			return;
+		#end
+
+		final willUseRenderTexture = checkRenderTexture();
+		final matrix = _matrix;
 
 		prepareAnimateDrawMatrix(matrix, camera, bounds, willUseRenderTexture);
 
@@ -833,6 +893,9 @@ class FlxAnimate extends FlxSprite
 		super.destroy();
 		#if !flash
 		_renderTexture = FlxDestroyUtil.destroy(_renderTexture);
+		#end
+		#if !flash
+		unbake();
 		#end
 		anim = FlxDestroyUtil.destroy(anim);
 		for (point in trackedSymbols)
