@@ -23,9 +23,108 @@ class FlxAnimateController extends FlxAnimationController
 	 */
 	public final onFrameLabel = new FlxTypedSignal<(frameLabel:String) -> Void>();
 
+	final labelEvents:Map<String, Array<Void->Void>> = [];
+
 	public function new(sprite:FlxAnimate)
 	{
 		super(sprite);
+		onFrameLabel.add(dispatchLabelEvents);
+	}
+
+	/**
+	 * Calls a function every time playback reaches a keyframe with this frame label.
+	 * Handy for sounds or effects marked inside Adobe Animate.
+	 */
+	public function addLabelEvent(label:String, event:Void->Void):Void
+	{
+		if (label == null || event == null)
+			return;
+		var list = labelEvents.get(label);
+		if (list == null)
+		{
+			list = [];
+			labelEvents.set(label, list);
+		}
+		list.push(event);
+	}
+
+	public function removeLabelEvents(?label:String, ?event:Void->Void):Void
+	{
+		if (label == null)
+		{
+			labelEvents.clear();
+			return;
+		}
+		if (event == null)
+		{
+			labelEvents.remove(label);
+			return;
+		}
+		final list = labelEvents.get(label);
+		if (list != null)
+			list.remove(event);
+	}
+
+	public function hasLabelEvents(label:String):Bool
+	{
+		return labelEvents.exists(label) && labelEvents.get(label).length > 0;
+	}
+
+	function dispatchLabelEvents(label:String):Void
+	{
+		final list = labelEvents.get(label);
+		if (list == null)
+			return;
+		for (event in list.copy())
+			event();
+	}
+
+	/**
+	 * Plays frame labels one after another, adding an animation for each label that is not one yet.
+	 * The last one loops when ``loopLast`` is true, like an intro followed by an idle.
+	 *
+	 * @return The labels that were found and queued.
+	 */
+	public function playLabels(labels:Array<String>, loopLast:Bool = true, ?frameRate:Float, force:Bool = true):Array<String>
+	{
+		final found:Array<String> = [];
+		for (i in 0...labels.length)
+		{
+			final label = labels[i];
+			final looped = loopLast && i == labels.length - 1;
+			if (!exists(label) && !addByFrameLabelIfFound(label, label, frameRate, looped))
+				continue;
+			final anim = getByName(label);
+			if (anim != null)
+				anim.looped = looped;
+			found.push(label);
+		}
+		if (found.length == 0)
+			return found;
+		clearQueue();
+		play(found[0], force);
+		for (i in 1...found.length)
+			queue(found[i]);
+		return found;
+	}
+
+	/**
+	 * Jumps to the first frame of a frame label inside the current animation.
+	 * @return False when the current animation has no such label.
+	 */
+	public function seekLabel(label:String):Bool
+	{
+		if (!isAnimate || _curAnim == null)
+			return false;
+		final curAnim:FlxAnimateAnimation = cast _curAnim;
+		final range = curAnim.timeline?.getFrameLabelRange(label);
+		if (range == null)
+			return false;
+		final index = curAnim.frames.indexOf(range.start);
+		if (index < 0)
+			return false;
+		_curAnim.curFrame = index;
+		return true;
 	}
 
 	/**
@@ -548,6 +647,7 @@ class FlxAnimateController extends FlxAnimationController
 		super.destroy();
 		animateFrame = FlxDestroyUtil.destroy(animateFrame);
 		FlxDestroyUtil.destroy(onFrameLabel);
+		labelEvents.clear();
 	}
 }
 
