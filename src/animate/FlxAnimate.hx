@@ -184,6 +184,7 @@ class FlxAnimate extends FlxSprite
 	override function draw():Void
 	{
 		_drawFrameCount++;
+		_trackedDrawOrder = 0;
 		if (!isAnimate)
 		{
 			super.draw();
@@ -753,6 +754,10 @@ class FlxAnimate extends FlxSprite
 
 	final trackedMatrices:Map<String, FlxMatrix> = [];
 	final trackedFrames:Map<String, Int> = [];
+	final trackedItems:Map<String, animate.internal.SymbolItem> = [];
+	final trackedItemFrames:Map<String, Int> = [];
+	final trackedOrder:Map<String, Int> = [];
+	var _trackedDrawOrder:Int = 0;
 
 	@:allow(animate.internal.elements.SymbolInstance)
 	var hasSymbolTracking(default, null):Bool = false;
@@ -776,6 +781,9 @@ class FlxAnimate extends FlxSprite
 		trackedSymbols.remove(name);
 		trackedMatrices.remove(name);
 		trackedFrames.remove(name);
+		trackedItems.remove(name);
+		trackedItemFrames.remove(name);
+		trackedOrder.remove(name);
 		hasSymbolTracking = trackedSymbols.keys().hasNext();
 	}
 
@@ -837,6 +845,86 @@ class FlxAnimate extends FlxSprite
 		final pivot = symbol.transformationPoint;
 		point.set(matrix.transformX(pivot.x, pivot.y), matrix.transformY(pivot.x, pivot.y));
 		trackedFrames.set(name, _drawFrameCount);
+		if (symbol.libraryItem != null)
+		{
+			trackedItems.set(name, symbol.libraryItem);
+			trackedItemFrames.set(name, symbol.libraryItem.timeline.currentFrame);
+		}
+		trackedOrder.set(name, _trackedDrawOrder++);
+	}
+
+	/**
+	 * The world bounds of a tracked symbol the last time it was drawn, or null when it was not drawn in the last frame.
+	 * Starts tracking the symbol when it was not tracked yet.
+	 */
+	public function getSymbolBounds(name:String, ?result:FlxRect):Null<FlxRect>
+	{
+		if (getSymbolPosition(name, _symbolPoint) == null)
+			return null;
+		final item = trackedItems.get(name);
+		if (item == null)
+			return null;
+		final rect = result ?? FlxRect.get();
+		return item.timeline.getBounds(trackedItemFrames.get(name), false, rect, trackedMatrices.get(name), true, true);
+	}
+
+	/**
+	 * Whether a world point is inside the bounds of a tracked symbol, for touch or mouse input on parts of an animation.
+	 */
+	public function symbolOverlapsPoint(name:String, point:FlxPoint):Bool
+	{
+		final rect = getSymbolBounds(name, _symbolRect);
+		final inside = rect != null && point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+		point.putWeak();
+		return inside;
+	}
+
+	/**
+	 * The tracked symbol drawn last, so on top, whose bounds contain the world point, or null.
+	 */
+	public function getSymbolAt(point:FlxPoint):Null<String>
+	{
+		var best:Null<String> = null;
+		var bestOrder = -1;
+		for (name in trackedSymbols.keys())
+		{
+			final rect = getSymbolBounds(name, _symbolRect);
+			if (rect == null)
+				continue;
+			if (point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom)
+				continue;
+			final order = trackedOrder.get(name);
+			if (order > bestOrder)
+			{
+				bestOrder = order;
+				best = name;
+			}
+		}
+		point.putWeak();
+		return best;
+	}
+
+	static final _symbolRect:FlxRect = FlxRect.get();
+
+	/**
+	 * A short description of the loaded Texture Atlas: frame rate, timeline size, frame labels, symbols and animations.
+	 */
+	public function describe():String
+	{
+		if (library == null)
+			return "No Texture Atlas loaded";
+		final lines:Array<String> = [];
+		lines.push('Frame rate: ${library.frameRate}');
+		if (library.timeline != null)
+		{
+			lines.push('Main timeline: ${library.timeline.frameCount} frames, layers ${library.timeline.getLayerNames().join(", ")}');
+			lines.push('Frame labels: ${library.timeline.getFrameLabels().join(", ")}');
+		}
+		final symbols = anim.listSymbols();
+		symbols.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
+		lines.push('Symbols (${symbols.length}): ${symbols.join(", ")}');
+		lines.push('Animations: ${anim.getNameList().join(", ")}');
+		return lines.join("\n");
 	}
 
 	function refreshSymbolOverrides():Void
