@@ -109,6 +109,44 @@ class FlxAnimateController extends FlxAnimationController
 	}
 
 	/**
+	 * Plays one of the given animations at random, skipping names that do not exist.
+	 * @return The name that was played, or null when none of them exist.
+	 */
+	public function playRandom(names:Array<String>, force:Bool = true, avoidCurrent:Bool = true):Null<String>
+	{
+		final available = [for (name in names) if (exists(name)) name];
+		if (available.length == 0)
+			return null;
+		if (avoidCurrent && available.length > 1 && name != null)
+			available.remove(name);
+		final picked = available[FlxG.random.int(0, available.length - 1)];
+		play(picked, force);
+		return picked;
+	}
+
+	/**
+	 * How far the current animation is inside the frame label it is on, from 0 to 1.
+	 * Returns -1 when the current frame has no label.
+	 */
+	public var labelProgress(get, never):Float;
+
+	function get_labelProgress():Float
+	{
+		if (!isAnimate || _curAnim == null)
+			return -1;
+		final curAnim:FlxAnimateAnimation = cast _curAnim;
+		final label = currentFrameLabel;
+		if (label == null || label.length == 0)
+			return -1;
+		final range = curAnim.timeline?.getFrameLabelRange(label);
+		if (range == null)
+			return -1;
+		final frame = curAnim.frames[_curAnim.curFrame];
+		final length = range.end - range.start;
+		return length <= 0 ? 1 : Math.max(0, Math.min(1, (frame - range.start) / length));
+	}
+
+	/**
 	 * Jumps to the first frame of a frame label inside the current animation.
 	 * @return False when the current animation has no such label.
 	 */
