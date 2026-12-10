@@ -683,8 +683,102 @@ class FlxAnimate extends FlxSprite
 		refreshSymbolOverrides();
 	}
 
+	public function setSymbolAlpha(name:String, alpha:Float):Void
+	{
+		final current = symbolColors.get(name);
+		final transform = current == null ? new openfl.geom.ColorTransform() : current;
+		transform.alphaMultiplier = alpha;
+		symbolColors.set(name, transform);
+		refreshSymbolOverrides();
+	}
+
+	public function getSymbolTransform(name:String):Null<openfl.geom.ColorTransform>
+	{
+		return symbolColors.get(name);
+	}
+
+	final symbolTweens:Map<String, flixel.tweens.FlxTween> = [];
+
+	public function tweenSymbolColor(name:String, color:FlxColor, duration:Float, ?alpha:Float, ?ease:Float->Float,
+			?onComplete:Void->Void):flixel.tweens.FlxTween
+	{
+		final from = symbolColors.get(name);
+		final start = from == null ? new openfl.geom.ColorTransform() : cloneTransform(from);
+		final target = new openfl.geom.ColorTransform(color.redFloat, color.greenFloat, color.blueFloat, alpha == null ? start.alphaMultiplier : alpha);
+		return tweenSymbolTransform(name, start, target, duration, ease, onComplete);
+	}
+
+	public function flashSymbol(name:String, color:FlxColor = FlxColor.WHITE, duration:Float = 0.3, ?ease:Float->Float, ?onComplete:Void->Void):flixel.tweens.FlxTween
+	{
+		final base = symbolColors.get(name);
+		final rest = base == null ? new openfl.geom.ColorTransform() : cloneTransform(base);
+		final start = cloneTransform(rest);
+		start.redOffset = color.red;
+		start.greenOffset = color.green;
+		start.blueOffset = color.blue;
+		start.redMultiplier = start.greenMultiplier = start.blueMultiplier = 0;
+		return tweenSymbolTransform(name, start, rest, duration, ease, () ->
+		{
+			if (base == null)
+				clearSymbolColor(name);
+			if (onComplete != null)
+				onComplete();
+		});
+	}
+
+	public function tweenSymbolTransform(name:String, from:openfl.geom.ColorTransform, to:openfl.geom.ColorTransform, duration:Float, ?ease:Float->Float,
+			?onComplete:Void->Void):flixel.tweens.FlxTween
+	{
+		cancelSymbolTween(name);
+		final current = cloneTransform(from);
+		symbolColors.set(name, current);
+		refreshSymbolOverrides();
+		final tween = flixel.tweens.FlxTween.num(0, 1, duration, {
+			ease: ease,
+			onComplete: (_) ->
+			{
+				symbolTweens.remove(name);
+				if (onComplete != null)
+					onComplete();
+			}
+		}, (t:Float) ->
+		{
+			current.redMultiplier = from.redMultiplier + (to.redMultiplier - from.redMultiplier) * t;
+			current.greenMultiplier = from.greenMultiplier + (to.greenMultiplier - from.greenMultiplier) * t;
+			current.blueMultiplier = from.blueMultiplier + (to.blueMultiplier - from.blueMultiplier) * t;
+			current.alphaMultiplier = from.alphaMultiplier + (to.alphaMultiplier - from.alphaMultiplier) * t;
+			current.redOffset = from.redOffset + (to.redOffset - from.redOffset) * t;
+			current.greenOffset = from.greenOffset + (to.greenOffset - from.greenOffset) * t;
+			current.blueOffset = from.blueOffset + (to.blueOffset - from.blueOffset) * t;
+			current.alphaOffset = from.alphaOffset + (to.alphaOffset - from.alphaOffset) * t;
+			if (symbolColors.get(name) != current)
+				symbolColors.set(name, current);
+			refreshSymbolOverrides();
+		});
+		symbolTweens.set(name, tween);
+		return tween;
+	}
+
+	public function cancelSymbolTween(name:String):Void
+	{
+		final tween = symbolTweens.get(name);
+		if (tween == null)
+			return;
+		tween.cancel();
+		symbolTweens.remove(name);
+	}
+
+	static function cloneTransform(source:openfl.geom.ColorTransform):openfl.geom.ColorTransform
+	{
+		return new openfl.geom.ColorTransform(source.redMultiplier, source.greenMultiplier, source.blueMultiplier, source.alphaMultiplier, source.redOffset,
+			source.greenOffset, source.blueOffset, source.alphaOffset);
+	}
+
 	public function clearSymbolOverrides():Void
 	{
+		for (tween in symbolTweens)
+			tween.cancel();
+		symbolTweens.clear();
 		symbolSwaps.clear();
 		hiddenSymbols.clear();
 		symbolColors.clear();
@@ -978,6 +1072,9 @@ class FlxAnimate extends FlxSprite
 
 	override function destroy():Void
 	{
+		for (tween in symbolTweens)
+			tween.cancel();
+		symbolTweens.clear();
 		super.destroy();
 		#if !flash
 		_renderTexture = FlxDestroyUtil.destroy(_renderTexture);
