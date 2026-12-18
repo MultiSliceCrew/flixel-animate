@@ -582,9 +582,8 @@ class FlxAnimateController extends FlxAnimationController
 				if (_animate.checkRenderTexture())
 					_animate._renderTextureDirty = true;
 				frameIndex = frame;
-				fireCallback();
-
 				updateTimelineBounds();
+				fireCallback();
 			}
 		}
 
