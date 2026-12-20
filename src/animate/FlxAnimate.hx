@@ -146,6 +146,9 @@ class FlxAnimate extends FlxSprite
 	var _blendFrame:Int = 0;
 	var _blendTime:Float = 0;
 	var _blendDuration:Float = 0;
+	var _blendAnchorX:Float = 0;
+	var _blendAnchorY:Float = 0;
+	static final _blendPoint:FlxPoint = new FlxPoint();
 
 	static final _blendTransform:openfl.geom.ColorTransform = new openfl.geom.ColorTransform();
 	static final _blendMatrix:FlxMatrix = new FlxMatrix();
@@ -416,6 +419,26 @@ class FlxAnimate extends FlxSprite
 		_blendFrame = animation.frameIndex;
 		_blendTime = 0;
 		_blendDuration = duration;
+		_blendAnchorX = getBlendAnchorX();
+		_blendAnchorY = getBlendAnchorY();
+	}
+
+	function getBlendAnchorX():Float
+	{
+		final camera = FlxG.camera;
+		if (camera == null)
+			return 0;
+		getScreenPosition(_blendPoint, camera);
+		return _blendPoint.x + camera.scroll.x * scrollFactor.x - x;
+	}
+
+	function getBlendAnchorY():Float
+	{
+		final camera = FlxG.camera;
+		if (camera == null)
+			return 0;
+		getScreenPosition(_blendPoint, camera);
+		return _blendPoint.y + camera.scroll.y * scrollFactor.y - y;
 	}
 
 	/**
@@ -463,6 +486,7 @@ class FlxAnimate extends FlxSprite
 		matrix.identity();
 		matrix.translate(-bounds.x, -bounds.y);
 		prepareAnimateMatrix(matrix, camera, bounds);
+		matrix.translate(_blendAnchorX - getBlendAnchorX(), _blendAnchorY - getBlendAnchorY());
 
 		final transform = _blendTransform;
 		AnimateDrawCommand.copyTransform(transform, colorTransform);
