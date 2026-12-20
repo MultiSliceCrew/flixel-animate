@@ -353,7 +353,7 @@ class Timeline implements IFlxDestroyable
 		rect ??= FlxRect.get();
 		rect.set();
 
-		if (useCachedBounds)
+		if (useCachedBounds && !includeHiddenLayers)
 		{
 			if (_cachedBounds.exists(frameIndex))
 			{
@@ -389,10 +389,10 @@ class Timeline implements IFlxDestroyable
 				expandBounds(rect, frameBounds);
 		}
 
-		applyMatrixToRect(rect, matrix);
-
-		if (useCachedBounds)
+		if (useCachedBounds && !includeHiddenLayers)
 			_cachedBounds.set(frameIndex, rect.copyTo(FlxRect.get()));
+
+		applyMatrixToRect(rect, matrix);
 
 		tmpRect.put();
 		return rect;

@@ -6,6 +6,7 @@ import animate.internal.elements.Element;
 import animate.internal.filters.Blend;
 import flixel.FlxCamera;
 import flixel.graphics.frames.FlxFrame;
+import flixel.graphics.frames.FlxFrame.FlxFrameAngle;
 import flixel.math.FlxMatrix;
 import flixel.math.FlxPoint;
 import flixel.math.FlxRect;
@@ -72,18 +73,31 @@ class AtlasInstance extends AnimateElement<AtlasInstanceJson>
 	{
 		var copyFrame:FlxFrame = (frame ?? this.sourceFrame).copyTo();
 
-		// TODO: account for frame rotations
-		// Scale adjustment
 		if (adjustScale)
 		{
-			tileMatrix.a = sourceFrame.frame.width / copyFrame.frame.width;
-			tileMatrix.d = sourceFrame.frame.height / copyFrame.frame.height;
+			tileMatrix.a = frameWidth(sourceFrame) / frameWidth(copyFrame);
+			tileMatrix.d = frameHeight(sourceFrame) / frameHeight(copyFrame);
 		}
 
 		this.frame = copyFrame;
 
 		if (this.parentFrame != null)
 			this.parentFrame.setDirty();
+	}
+
+	static inline function isSideways(frame:FlxFrame):Bool
+	{
+		return frame.angle == FlxFrameAngle.ANGLE_90 || frame.angle == FlxFrameAngle.ANGLE_NEG_90 || frame.angle == FlxFrameAngle.ANGLE_270;
+	}
+
+	static inline function frameWidth(frame:FlxFrame):Float
+	{
+		return isSideways(frame) ? frame.frame.height : frame.frame.width;
+	}
+
+	static inline function frameHeight(frame:FlxFrame):Float
+	{
+		return isSideways(frame) ? frame.frame.width : frame.frame.height;
 	}
 
 	override function destroy():Void
@@ -115,11 +129,22 @@ class AtlasInstance extends AnimateElement<AtlasInstanceJson>
 
 		drawCommand.prepareCommand(command, this);
 
+		if (!drawCommand.isVisible())
+			return;
+
 		#if flash
 		drawPixelsFlash(camera, _mat, drawCommand.transform, drawCommand.blend, drawCommand.antialiasing);
 		#else
 		camera.drawPixels(frame, null, _mat, drawCommand.transform, drawCommand.blend, drawCommand.antialiasing, drawCommand.shader);
 		#end
+
+		final owner:Null<FlxAnimate> = command != null ? command.parentSprite : null;
+		if (owner != null)
+		{
+			owner.limbDraws++;
+			if (FlxAnimateDebug.isWatching(owner))
+				FlxAnimateDebug.recordLimb(camera, _bounds, frame.name);
+		}
 
 		#if FLX_DEBUG
 		if (FlxG.debugger.drawDebug && FlxAnimate.drawDebugLimbs && !Frame.__isDirtyCall)

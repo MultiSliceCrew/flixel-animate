@@ -43,8 +43,10 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 
 		this.loopType = switch (data.LP)
 		{
-			case "PO" | "playonce": LoopType.PLAY_ONCE;
-			case "SF" | "singleframe": LoopType.SINGLE_FRAME;
+			case "PO" | "playonce" | "play once": LoopType.PLAY_ONCE;
+			case "SF" | "singleframe" | "single frame": LoopType.SINGLE_FRAME;
+			case "LR" | "RL" | "loopreverse" | "loop reverse" | "reverseloop": LoopType.LOOP_REVERSE;
+			case "POR" | "RPO" | "playoncereverse" | "play once reverse" | "reverseplayonce": LoopType.PLAY_ONCE_REVERSE;
 			default: LoopType.LOOP;
 		}
 
@@ -120,6 +122,14 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 
 		switch (loopType)
 		{
+			case LoopType.LOOP_REVERSE | LoopType.PLAY_ONCE_REVERSE:
+				final high:Int = hasLastFrame ? FlxMath.minInt(FlxMath.maxInt(firstFrame, lastFrame), lastIndex) : lastIndex;
+				final low:Int = hasLastFrame ? FlxMath.minInt(firstFrame, lastFrame) : 0;
+				final backwards:Int = firstFrame - (frameIndex - firstFrame);
+				if (loopType == LoopType.PLAY_ONCE_REVERSE)
+					return backwards < low ? low : (backwards > high ? high : backwards);
+				return FlxMath.wrap(backwards, low, high);
+
 			case LoopType.LOOP:
 				if (doWrap)
 				{
@@ -271,7 +281,33 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 			libraryItem.timeline.currentFrame = forced < 0 ? 0 : (forced >= libraryItem.timeline.frameCount ? libraryItem.timeline.frameCount - 1 : forced);
 		else
 			libraryItem.timeline.currentFrame = getFrameIndex(index, frameIndex);
+
+		if (owner != null && (owner.cullSymbols || FlxAnimateDebug.isWatching(owner)) && !Frame.__isDirtyCall)
+		{
+			final timeline = libraryItem.timeline;
+			final bounds = timeline.getBounds(timeline.currentFrame, false, _cullRect, _mat, false, true);
+			if (!bounds.isEmpty)
+			{
+				if (owner.cullSymbols && !overlapsView(camera, bounds))
+				{
+					owner.culledSymbols++;
+					return;
+				}
+				if (FlxAnimateDebug.isWatching(owner))
+					FlxAnimateDebug.recordSymbol(camera, bounds, libraryItem.name, _mat.transformX(transformationPoint.x, transformationPoint.y),
+						_mat.transformY(transformationPoint.x, transformationPoint.y));
+			}
+		}
+
 		libraryItem.timeline.draw(camera, _mat, command);
+	}
+
+	static final _cullRect:FlxRect = FlxRect.get();
+
+	static inline function overlapsView(camera:FlxCamera, bounds:FlxRect):Bool
+	{
+		return bounds.right > camera.viewMarginLeft && bounds.x < camera.viewMarginRight && bounds.bottom > camera.viewMarginTop
+			&& bounds.y < camera.viewMarginBottom;
 	}
 
 	#if FLX_DEBUG
@@ -351,6 +387,8 @@ enum abstract LoopType(Int) to Int
 	var LOOP;
 	var PLAY_ONCE;
 	var SINGLE_FRAME;
+	var LOOP_REVERSE;
+	var PLAY_ONCE_REVERSE;
 
 	public function toString():String
 	{
@@ -359,6 +397,8 @@ enum abstract LoopType(Int) to Int
 			case LOOP: "loop";
 			case PLAY_ONCE: "play_once";
 			case SINGLE_FRAME: "single_frame";
+			case LOOP_REVERSE: "loop_reverse";
+			case PLAY_ONCE_REVERSE: "play_once_reverse";
 		}
 	}
 }

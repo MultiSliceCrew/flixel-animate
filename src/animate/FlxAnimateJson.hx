@@ -480,7 +480,8 @@ abstract FilterJson(Dynamic)
 		var alphas:Array<Float> = [];
 		var ratios:Array<Float> = [];
 
-		for (entry in GE)
+		final entries:Array<GradientEntry> = GE ?? [];
+		for (entry in entries)
 		{
 			colors.push(FlxColor.fromString(entry.C));
 			alphas.push(entry.A);
@@ -492,6 +493,21 @@ abstract FilterJson(Dynamic)
 			alphas: alphas,
 			ratios: ratios
 		}
+	}
+
+	static function strongestEntry(ga:{colors:Array<Int>, alphas:Array<Float>, ratios:Array<Float>}):Int
+	{
+		var best = -1;
+		var bestAlpha = -1.0;
+		for (i in 0...ga.colors.length)
+		{
+			if (ga.alphas[i] >= bestAlpha)
+			{
+				bestAlpha = ga.alphas[i];
+				best = i;
+			}
+		}
+		return best;
 	}
 
 	function getBitmapFilterType():BitmapFilterType
@@ -526,9 +542,31 @@ abstract FilterJson(Dynamic)
 				var gf = new GlowFilter(FlxColor.fromString(C), A, BLX, BLY, STR / 100, Q, IN, KK);
 				return gf;
 
-				// TODO: add missing filters support for other targets
-				// case "gradientBevelFilter" | "GBF":
-				// case "gradientGlowFilter" | "GGF":
+			#if !flash
+			case "gradientGlowFilter" | "GGF":
+				final ga = getGradientArray();
+				final strongest = strongestEntry(ga);
+				if (strongest < 0)
+					return null;
+				return new GlowFilter(ga.colors[strongest], ga.alphas[strongest], BLX, BLY, STR / 100, Q, getBitmapFilterType() == BitmapFilterType.INNER, KK);
+
+			case "gradientBevelFilter" | "GBF":
+				final ga = getGradientArray();
+				if (ga.colors.length == 0)
+					return null;
+				final first = 0;
+				final last = ga.colors.length - 1;
+				#if (openfl >= "9.5.0")
+				return new BevelFilter(D, AL, ga.colors[first], ga.alphas[first], ga.colors[last], ga.alphas[last], BLX, BLY, STR, Q, getBitmapFilterType(), KK);
+				#else
+				return new DropShadowFilter(D, AL, ga.colors[last], ga.alphas[last], BLX, BLY, STR, Q, getBitmapFilterType() == BitmapFilterType.INNER, KK);
+				#end
+			#end
+
+			#if (!flash && openfl < "9.5.0")
+			case "bevelFilter" | "BF":
+				return new DropShadowFilter(D, AL, FlxColor.fromString(SC), SA, BLX, BLY, STR, Q, getBitmapFilterType() == BitmapFilterType.INNER, KK);
+			#end
 
 			#if (flash || openfl >= "9.5.0")
 			case "bevelFilter" | "BF":

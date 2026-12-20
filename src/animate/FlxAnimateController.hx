@@ -25,10 +25,49 @@ class FlxAnimateController extends FlxAnimationController
 
 	final labelEvents:Map<String, Array<Void->Void>> = [];
 
+	/**
+	 * When above `0`, every `play` that changes animation crossfades for this many seconds.
+	 * Only used for Texture Atlas animations.
+	 */
+	public var autoCrossfade:Float = 0;
+
+	final animSpeeds:Map<String, Float> = [];
+	var pendingBlend:Float = 0;
+
 	public function new(sprite:FlxAnimate)
 	{
 		super(sprite);
 		onFrameLabel.add(dispatchLabelEvents);
+	}
+
+	/**
+	 * Plays an animation while the old one fades out on top for `duration` seconds,
+	 * so poses change smoothly instead of popping. Only Texture Atlas animations blend.
+	 */
+	public function crossfade(animName:String, duration:Float = 0.15, force:Bool = false, reversed:Bool = false, frame:Int = 0):Void
+	{
+		pendingBlend = duration;
+		play(animName, force, reversed, frame);
+		pendingBlend = 0;
+	}
+
+	/**
+	 * Sets how fast an animation plays every time it starts, `1` is normal speed.
+	 */
+	public function setSpeed(animName:String, speed:Float):Void
+	{
+		animSpeeds.set(animName, speed);
+		if (curAnim != null && curAnim.name == animName)
+			curAnim.timeScale = speed;
+	}
+
+	/**
+	 * The speed set with `setSpeed`, `1` when none was set.
+	 */
+	public function getSpeed(animName:String):Float
+	{
+		final speed = animSpeeds.get(animName);
+		return speed != null ? speed : 1;
 	}
 
 	/**
@@ -626,6 +665,10 @@ class FlxAnimateController extends FlxAnimationController
 	override function play(animName:String, force:Bool = false, reversed:Bool = false, frame:Int = 0)
 	{
 		var anim = _animations.get(animName);
+		final blendTime:Float = pendingBlend > 0 ? pendingBlend : autoCrossfade;
+		if (blendTime > 0 && anim != null && anim is FlxAnimateAnimation && curAnim != null && isAnimate && (force || curAnim.name != animName))
+			_animate.startBlend(blendTime);
+
 		if (anim != null)
 		{
 			@:privateAccess
@@ -633,6 +676,13 @@ class FlxAnimateController extends FlxAnimationController
 		}
 
 		super.play(animName, force, reversed, frame);
+
+		if (anim != null && curAnim == anim)
+		{
+			final speed = animSpeeds.get(animName);
+			if (speed != null)
+				curAnim.timeScale = speed;
+		}
 	}
 
 	/**
@@ -685,6 +735,7 @@ class FlxAnimateController extends FlxAnimationController
 		animateFrame = FlxDestroyUtil.destroy(animateFrame);
 		FlxDestroyUtil.destroy(onFrameLabel);
 		labelEvents.clear();
+		animSpeeds.clear();
 	}
 }
 

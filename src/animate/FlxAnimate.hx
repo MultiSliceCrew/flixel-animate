@@ -111,6 +111,45 @@ class FlxAnimate extends FlxSprite
 	 */
 	public var useRenderTexture:Bool = false;
 
+	/**
+	 * Skips whole symbols that are outside the camera, using their cached bounds.
+	 * Saves time on big atlases where only part of the sprite is on screen.
+	 * Single limbs are always culled, with or without this.
+	 */
+	public var cullSymbols:Bool = false;
+
+	/**
+	 * How many atlas pieces this sprite drew during its last `draw`, for every camera.
+	 */
+	@:allow(animate.internal.elements.AtlasInstance)
+	public var limbDraws(default, null):Int = 0;
+
+	/**
+	 * How many symbols `cullSymbols` skipped during the last `draw`.
+	 */
+	@:allow(animate.internal.elements.SymbolInstance)
+	public var culledSymbols(default, null):Int = 0;
+
+	/**
+	 * Whether the old animation is still fading out after a crossfade.
+	 */
+	public var isBlending(get, never):Bool;
+
+	/**
+	 * How far the current crossfade is, from `0` to `1`. `1` when there is none.
+	 */
+	public var blendProgress(get, never):Float;
+
+	var debugWatched:Bool = false;
+
+	var _blendTimeline:Null<Timeline> = null;
+	var _blendFrame:Int = 0;
+	var _blendTime:Float = 0;
+	var _blendDuration:Float = 0;
+
+	static final _blendTransform:openfl.geom.ColorTransform = new openfl.geom.ColorTransform();
+	static final _blendMatrix:FlxMatrix = new FlxMatrix();
+
 	#if !flash
 	var _renderTexture:RenderTexture;
 	#end
@@ -162,6 +201,8 @@ class FlxAnimate extends FlxSprite
 
 		var resultFrames = super.set_frames(frames);
 
+		stopBlend();
+
 		if (isAnimate)
 		{
 			library = cast frames;
@@ -185,6 +226,8 @@ class FlxAnimate extends FlxSprite
 	{
 		_drawFrameCount++;
 		_trackedDrawOrder = 0;
+		limbDraws = 0;
+		culledSymbols = 0;
 		if (!isAnimate)
 		{
 			super.draw();
@@ -319,7 +362,10 @@ class FlxAnimate extends FlxSprite
 		#if !flash
 		timeline.currentFrame = animation.frameIndex;
 		if (drawBaked(camera, bounds))
+		{
+			drawBlend(camera);
 			return;
+		}
 		#end
 
 		final willUseRenderTexture = checkRenderTexture();
@@ -351,6 +397,90 @@ class FlxAnimate extends FlxSprite
 		{
 			timeline.draw(camera, matrix, command);
 		}
+
+		drawBlend(camera);
+	}
+
+	/**
+	 * Starts fading out the frame shown now over `duration` seconds, drawn on top of whatever plays next.
+	 * `FlxAnimateController.crossfade` calls this for you.
+	 */
+	public function startBlend(duration:Float):Void
+	{
+		if (!isAnimate || timeline == null || duration <= 0)
+		{
+			stopBlend();
+			return;
+		}
+		_blendTimeline = timeline;
+		_blendFrame = animation.frameIndex;
+		_blendTime = 0;
+		_blendDuration = duration;
+	}
+
+	/**
+	 * Ends a crossfade right away.
+	 */
+	public function stopBlend():Void
+	{
+		_blendTimeline = null;
+		_blendTime = 0;
+		_blendDuration = 0;
+	}
+
+	inline function get_isBlending():Bool
+	{
+		return _blendTimeline != null;
+	}
+
+	function get_blendProgress():Float
+	{
+		return _blendTimeline == null || _blendDuration <= 0 ? 1 : Math.min(1, _blendTime / _blendDuration);
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		super.update(elapsed);
+		if (_blendTimeline != null)
+		{
+			_blendTime += elapsed;
+			if (_blendTime >= _blendDuration)
+				stopBlend();
+		}
+	}
+
+	function drawBlend(camera:FlxCamera):Void
+	{
+		if (_blendTimeline == null || !isAnimate || timeline == null)
+			return;
+		final fade = 1 - blendProgress;
+		if (fade <= 0)
+			return;
+
+		@:privateAccess
+		final bounds = timeline._bounds;
+		final matrix = _blendMatrix;
+		matrix.identity();
+		matrix.translate(-bounds.x, -bounds.y);
+		prepareAnimateMatrix(matrix, camera, bounds);
+
+		final transform = _blendTransform;
+		AnimateDrawCommand.copyTransform(transform, colorTransform);
+		transform.alphaMultiplier *= fade;
+
+		final command = _drawCommand;
+		command.parentSprite = this;
+		command.transform = transform;
+		command.blend = blend;
+		command.antialiasing = antialiasing;
+		command.shader = shader;
+		command.onSymbolDraw = null;
+
+		final current = timeline;
+		final currentFrame = current.currentFrame;
+		_blendTimeline.currentFrame = _blendFrame;
+		_blendTimeline.draw(camera, matrix, command);
+		current.currentFrame = currentFrame;
 	}
 
 	function setupRenderTexture(camera:FlxCamera, bounds:FlxRect, ?command:AnimateDrawCommand, matrix:FlxMatrix):Void
