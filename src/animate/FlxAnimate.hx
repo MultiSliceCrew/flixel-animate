@@ -146,9 +146,17 @@ class FlxAnimate extends FlxSprite
 	var _blendFrame:Int = 0;
 	var _blendTime:Float = 0;
 	var _blendDuration:Float = 0;
-	var _blendAnchorX:Float = 0;
-	var _blendAnchorY:Float = 0;
-	static final _blendPoint:FlxPoint = new FlxPoint();
+	final _blendSavedMatrix:FlxMatrix = new FlxMatrix();
+	var _blendCamera:Null<FlxCamera> = null;
+	var _blendScrollX:Float = 0;
+	var _blendScrollY:Float = 0;
+
+	final _lastDrawMatrix:FlxMatrix = new FlxMatrix();
+	var _lastDrawCamera:Null<FlxCamera> = null;
+	var _lastDrawScrollX:Float = 0;
+	var _lastDrawScrollY:Float = 0;
+	var _lastDrawTimeline:Null<Timeline> = null;
+	var _lastDrawFrame:Int = -1;
 
 	static final _blendTransform:openfl.geom.ColorTransform = new openfl.geom.ColorTransform();
 	static final _blendMatrix:FlxMatrix = new FlxMatrix();
@@ -205,6 +213,8 @@ class FlxAnimate extends FlxSprite
 		var resultFrames = super.set_frames(frames);
 
 		stopBlend();
+		_lastDrawCamera = null;
+		_lastDrawTimeline = null;
 
 		if (isAnimate)
 		{
@@ -399,6 +409,15 @@ class FlxAnimate extends FlxSprite
 		#end
 		{
 			timeline.draw(camera, matrix, command);
+			if (_lastDrawCamera == null || _lastDrawCamera == camera)
+			{
+				_lastDrawMatrix.copyFrom(matrix);
+				_lastDrawCamera = camera;
+				_lastDrawScrollX = camera.scroll.x;
+				_lastDrawScrollY = camera.scroll.y;
+				_lastDrawTimeline = timeline;
+				_lastDrawFrame = animation.frameIndex;
+			}
 		}
 
 		drawBlend(camera);
@@ -410,35 +429,21 @@ class FlxAnimate extends FlxSprite
 	 */
 	public function startBlend(duration:Float):Void
 	{
-		if (!isAnimate || timeline == null || duration <= 0)
+		// The old pose is drawn again with the exact matrix it had on its last frame,
+		// so a different atlas, bounds or offset in the next animation cannot move it.
+		if (!isAnimate || timeline == null || duration <= 0 || _lastDrawCamera == null || _lastDrawTimeline != timeline)
 		{
 			stopBlend();
 			return;
 		}
-		_blendTimeline = timeline;
-		_blendFrame = animation.frameIndex;
+		_blendTimeline = _lastDrawTimeline;
+		_blendFrame = _lastDrawFrame;
+		_blendSavedMatrix.copyFrom(_lastDrawMatrix);
+		_blendCamera = _lastDrawCamera;
+		_blendScrollX = _lastDrawScrollX;
+		_blendScrollY = _lastDrawScrollY;
 		_blendTime = 0;
 		_blendDuration = duration;
-		_blendAnchorX = getBlendAnchorX();
-		_blendAnchorY = getBlendAnchorY();
-	}
-
-	function getBlendAnchorX():Float
-	{
-		final camera = FlxG.camera;
-		if (camera == null)
-			return 0;
-		getScreenPosition(_blendPoint, camera);
-		return _blendPoint.x + camera.scroll.x * scrollFactor.x - x;
-	}
-
-	function getBlendAnchorY():Float
-	{
-		final camera = FlxG.camera;
-		if (camera == null)
-			return 0;
-		getScreenPosition(_blendPoint, camera);
-		return _blendPoint.y + camera.scroll.y * scrollFactor.y - y;
 	}
 
 	/**
@@ -447,6 +452,7 @@ class FlxAnimate extends FlxSprite
 	public function stopBlend():Void
 	{
 		_blendTimeline = null;
+		_blendCamera = null;
 		_blendTime = 0;
 		_blendDuration = 0;
 	}
@@ -474,19 +480,15 @@ class FlxAnimate extends FlxSprite
 
 	function drawBlend(camera:FlxCamera):Void
 	{
-		if (_blendTimeline == null || !isAnimate || timeline == null)
+		if (_blendTimeline == null || !isAnimate || timeline == null || camera != _blendCamera)
 			return;
 		final fade = 1 - blendProgress;
 		if (fade <= 0)
 			return;
 
-		@:privateAccess
-		final bounds = timeline._bounds;
 		final matrix = _blendMatrix;
-		matrix.identity();
-		matrix.translate(-bounds.x, -bounds.y);
-		prepareAnimateMatrix(matrix, camera, bounds);
-		matrix.translate(_blendAnchorX - getBlendAnchorX(), _blendAnchorY - getBlendAnchorY());
+		matrix.copyFrom(_blendSavedMatrix);
+		matrix.translate((_blendScrollX - camera.scroll.x) * scrollFactor.x, (_blendScrollY - camera.scroll.y) * scrollFactor.y);
 
 		final transform = _blendTransform;
 		AnimateDrawCommand.copyTransform(transform, colorTransform);
