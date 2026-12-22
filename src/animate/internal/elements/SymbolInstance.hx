@@ -57,7 +57,7 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 			this.transformationPoint.set(0.0, 0.0);
 
 		if (libraryItem == null)
-			visible = false;
+			libraryItem = parent.getMissingSymbol(data.SN);
 
 		var color = data.C;
 		if (color != null)
@@ -114,6 +114,9 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 		frameIndex = firstFrame + (index - frameIndex);
 
 		final lastIndex:Int = libraryItem.timeline.frameCount - 1;
+		if (lastIndex < 0)
+			return 0;
+
 		final hasLastFrame:Bool = (lastFrame > -1);
 		final doWrap:Bool = hasLastFrame && (lastFrame < firstFrame);
 

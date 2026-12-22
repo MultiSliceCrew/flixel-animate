@@ -25,11 +25,11 @@ class FlxAnimateAssets
 		#end
 
 		// Fallback to filesystem
-		#if (sys && desktop)
+		#if sys
 		return sys.FileSystem.exists(path);
-		#end
-
+		#else
 		return false;
+		#end
 	}
 
 	public static dynamic function getText(path:String):Null<String>
@@ -52,7 +52,7 @@ class FlxAnimateAssets
 		#end
 
 		// Fallback to filesystem
-		#if (sys && desktop)
+		#if sys
 		if (sys.FileSystem.exists(path))
 			return sys.io.File.getContent(path);
 		#end
@@ -80,7 +80,7 @@ class FlxAnimateAssets
 		#end
 
 		// Fallback to filesystem
-		#if (sys && desktop)
+		#if sys
 		if (sys.FileSystem.exists(path))
 			return sys.io.File.getBytes(path);
 		#end
@@ -106,7 +106,7 @@ class FlxAnimateAssets
 		#end
 
 		// Fallback to filesystem
-		#if (sys && desktop)
+		#if sys
 		if (sys.FileSystem.exists(path))
 			return BitmapData.fromFile(path);
 		#end
@@ -125,7 +125,7 @@ class FlxAnimateAssets
 			result = [];
 
 		// Fallback to filesystem for non-library assets
-		#if (sys && desktop)
+		#if sys
 		if (library == null || library.length == 0)
 		{
 			if (sys.FileSystem.exists(path))

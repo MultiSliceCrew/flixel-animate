@@ -10,6 +10,7 @@ import animate.internal.elements.SymbolInstance;
 import flixel.FlxG;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxAtlasFrames;
+import flixel.graphics.frames.FlxAtlasParser;
 import flixel.math.FlxMath;
 import flixel.math.FlxMatrix;
 import flixel.math.FlxPoint;
@@ -177,6 +178,23 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		return null;
 	}
 
+	var _missingSymbols:Map<String, SymbolItem> = [];
+
+	public function getMissingSymbol(name:String):SymbolItem
+	{
+		name = name ?? "";
+		var item:Null<SymbolItem> = _missingSymbols.get(name);
+		if (item == null)
+		{
+			var timeline = new Timeline(null, this, name);
+			timeline.addNewLayer("Layer 1", 1);
+			timeline.refresh();
+			item = new SymbolItem(timeline);
+			_missingSymbols.set(name, item);
+		}
+		return item;
+	}
+
 	/**
 	 * Returns if a ``SymbolItem`` object is contained inside the texture atlas dictionary/library.
 	 *
@@ -316,7 +334,7 @@ class FlxAnimateFrames extends FlxAtlasFrames
 	public static function fromAnimate(animate:String, ?spritemaps:Array<SpritemapInput>, ?metadata:String, ?key:String, ?unique:Bool = false,
 			?settings:FlxAnimateSettings):FlxAnimateFrames
 	{
-		var animkey:String = key ?? animate;
+		var animkey:String = key ?? (animate.length > 512 ? "animate:" + haxe.crypto.Md5.encode(animate) : animate);
 
 		if (!unique && _cachedAtlases.exists(animkey))
 		{
@@ -379,6 +397,8 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		if (FlxAnimateAssets.exists(animate + "/Animation.json", TEXT))
 			return _fromAnimatePath(animate, key, settings);
 
+		if (key == null)
+			key = animkey;
 		return _fromAnimateInput(animate, spritemaps, metadata, key, settings);
 	}
 
@@ -399,7 +419,7 @@ class FlxAnimateFrames extends FlxAtlasFrames
 			library = path.substring(0, sepIndex);
 
 		var list = FlxAnimateAssets.list(path, null, library, includeSubDirectories);
-		return list.filter(filter);
+		return list == null ? [] : list.filter(filter);
 	}
 
 	static function getGraphic(path:String, ?key:String):FlxGraphic
@@ -456,16 +476,23 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		// Load all spritemaps
 		var spritemapList = listWithFilter(path, (file) -> file.startsWith("spritemap"), false);
 		var jsonList = spritemapList.filter((file) -> file.endsWith(".json"));
+		jsonList.sort(FlxAtlasParser.naturalOrder);
 
 		var jsonI:Int = 0;
 		for (sm in jsonList)
 		{
 			jsonI++;
-			var id = sm.split("spritemap")[1].split(".")[0];
-			var imageFile = spritemapList.filter((file) -> file.startsWith('spritemap$id') && !file.endsWith(".json"))[0];
+			var id = sm.substr(0, sm.length - ".json".length);
+			var imageFile = spritemapList.filter((file) -> file != sm && file.split(".")[0] == id)[0];
+			var graphic = imageFile == null ? null : getGraphic('$path/$imageFile', (jsonList.length > 1 && key != null) ? '$key-$jsonI' : key);
+			if (graphic == null)
+			{
+				FlxG.log.warn('The image of "$path/$sm" was not found, its parts of the texture atlas will not show.');
+				continue;
+			}
 
 			spritemaps.push({
-				source: getGraphic('$path/$imageFile', (jsonList.length > 1 && key != null) ? '$key-$jsonI' : key),
+				source: graphic,
 				json: getTextFromPath('$path/$sm')
 			});
 		}
@@ -485,11 +512,18 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		var animData:AnimationJson = null;
 		try
 		{
-			animData = Json.parse(animation);
+			animData = Json.parse(FlxAtlasParser.clean(animation));
 		}
 		catch (e)
 		{
-			FlxG.log.warn('Couldnt load Animation.json with input "$animation". Is the texture atlas missing?');
+			var shown:String = animation != null && animation.length > 200 ? animation.substr(0, 200) + "..." : animation;
+			FlxG.log.warn('Couldnt load Animation.json with input "$shown". Is the texture atlas missing?');
+			return null;
+		}
+
+		if (animData.AN == null || animData.AN.TL == null)
+		{
+			FlxG.log.warn('The Animation.json of "$path" has no timeline.');
 			return null;
 		}
 
@@ -517,13 +551,26 @@ class FlxAnimateFrames extends FlxAtlasFrames
 				continue;
 
 			var atlas = new FlxAtlasFrames(graphic);
-			var spritemap:SpritemapJson = Json.parse(spritemap.json);
+			var data:Null<SpritemapJson> = null;
+			try
+			{
+				data = Json.parse(FlxAtlasParser.clean(spritemap.json));
+			}
+			catch (e) {}
 
-			for (sprite in spritemap.ATLAS.SPRITES)
+			if (data == null || data.ATLAS == null || data.ATLAS.SPRITES == null)
+			{
+				FlxG.log.warn('A spritemap of "$path" could not be read, its parts of the texture atlas will not show.');
+				continue;
+			}
+
+			for (sprite in data.ATLAS.SPRITES)
 			{
 				var sprite = sprite.SPRITE;
+				if (sprite == null || sprite.name == null)
+					continue;
 				var rect = FlxRect.get(sprite.x, sprite.y, sprite.w, sprite.h);
-				var size = FlxPoint.get(sprite.w, sprite.h);
+				var size = sprite.rotated ? FlxPoint.get(sprite.h, sprite.w) : FlxPoint.get(sprite.w, sprite.h);
 				atlas.addAtlasFrame(rect, size, FlxPoint.get(), sprite.name, sprite.rotated ? ANGLE_NEG_90 : ANGLE_0);
 			}
 
@@ -537,17 +584,17 @@ class FlxAnimateFrames extends FlxAtlasFrames
 			spritemapCollection.addSpritemap(graphic);
 		}
 
-		var metadata:MetadataJson = (metadata == null) ? animData.MD : Json.parse(metadata);
+		var metadata:Null<MetadataJson> = (metadata == null) ? animData.MD : Json.parse(FlxAtlasParser.clean(metadata));
 
-		frames.frameRate = metadata.FRT;
+		frames.frameRate = metadata == null || !(metadata.FRT > 0) ? 24 : metadata.FRT;
 		frames.timeline = new Timeline(animData.AN.TL, frames, animData.AN.SN);
 		frames.dictionary.set(frames.timeline.name, new SymbolItem(frames.timeline)); // Add main symbol to the library too
 
 		// stage background color
-		var w = metadata.W;
-		var h = metadata.H;
+		var w:Null<Float> = metadata?.W ?? 0;
+		var h:Null<Float> = metadata?.H ?? 0;
 		frames.stageRect = (w > 0 && h > 0) ? FlxRect.get(0, 0, w, h) : FlxRect.get(0, 0, 1280, 720);
-		frames.stageColor = FlxColor.fromString(metadata.BGC);
+		frames.stageColor = metadata?.BGC == null ? FlxColor.WHITE : (FlxColor.fromString(metadata.BGC) ?? FlxColor.WHITE);
 
 		// stage instance of the main symbol
 		var stageInstance = animData.AN.STI;
@@ -712,6 +759,13 @@ class FlxAnimateFrames extends FlxAtlasFrames
 		{
 			for (symbol in dictionary.iterator())
 				symbol.destroy();
+		}
+
+		if (_missingSymbols != null)
+		{
+			for (symbol in _missingSymbols)
+				symbol.destroy();
+			_missingSymbols = null;
 		}
 
 		stageRect = FlxDestroyUtil.put(stageRect);

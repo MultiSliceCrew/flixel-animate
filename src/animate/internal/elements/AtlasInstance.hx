@@ -16,8 +16,8 @@ import openfl.geom.ColorTransform;
 
 using flixel.util.FlxColorTransformUtil;
 
-#if FLX_DEBUG
 import flixel.FlxG;
+#if FLX_DEBUG
 import flixel.util.FlxColor;
 #end
 #if flash
@@ -48,6 +48,12 @@ class AtlasInstance extends AnimateElement<AtlasInstanceJson>
 			this.sourceFrame = this.frame;
 			this.matrix = data.MX.toMatrix(this.matrix);
 
+			if (this.frame == null)
+			{
+				FlxG.log.warn('The part "${data.N}" is not in the spritemaps of the texture atlas.');
+				return;
+			}
+
 			#if flash
 			// FlxFrame.paint doesnt work for rotated frames lol
 			var bitmap = this.frame.checkInputBitmap(null, null, this.frame.angle);
@@ -71,13 +77,16 @@ class AtlasInstance extends AnimateElement<AtlasInstanceJson>
 	 */
 	public function replaceFrame(?frame:Null<FlxFrame>, adjustScale:Bool = true):Void
 	{
-		var copyFrame:FlxFrame = (frame ?? this.sourceFrame).copyTo();
+		var newFrame:Null<FlxFrame> = frame ?? this.sourceFrame;
+		if (newFrame == null)
+			return;
 
-		if (adjustScale)
-		{
-			tileMatrix.a = frameWidth(sourceFrame) / frameWidth(copyFrame);
-			tileMatrix.d = frameHeight(sourceFrame) / frameHeight(copyFrame);
-		}
+		var copyFrame:FlxFrame = newFrame.copyTo();
+
+		copyFrame.prepareBlitMatrix(tileMatrix, false);
+		tileMatrix.translate(-copyFrame.offset.x, -copyFrame.offset.y);
+		if (adjustScale && sourceFrame != null)
+			tileMatrix.scale(frameWidth(sourceFrame) / frameWidth(copyFrame), frameHeight(sourceFrame) / frameHeight(copyFrame));
 
 		this.frame = copyFrame;
 

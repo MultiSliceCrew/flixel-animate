@@ -86,17 +86,29 @@ class Layer implements IFlxDestroyable
 	public function setBlankKeyframe(index:Int)
 	{
 		var lastFrame = getFrameAtIndex(index);
+		if (lastFrame == null)
+			return;
 
-		var startIndex = lastFrame.index;
-		var startDuration = lastFrame.duration;
+		if (lastFrame.index == index)
+		{
+			for (element in lastFrame.elements.copy())
+				lastFrame.remove(element);
+			return;
+		}
 
 		var keyframe = new Frame(this);
 		keyframe.index = index;
-		keyframe.duration = startDuration - (index - startIndex);
+		keyframe.duration = lastFrame.duration - (index - lastFrame.index);
+		lastFrame.duration = index - lastFrame.index;
 
-		frames.insert(frames.indexOf(lastFrame) + 1, keyframe);
-		for (i in 0...keyframe.duration)
-			frameIndices[index + i] = frames.length - 1;
+		var position = frames.indexOf(lastFrame) + 1;
+		frames.insert(position, keyframe);
+
+		for (i in index...frameIndices.length)
+			frameIndices[i] = i < index + keyframe.duration ? position : frameIndices[i] + 1;
+
+		if (timeline != null)
+			timeline.clearBoundsCache();
 	}
 
 	/**
