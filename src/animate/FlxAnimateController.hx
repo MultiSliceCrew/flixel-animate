@@ -6,6 +6,7 @@ import flixel.FlxG;
 import flixel.animation.FlxAnimation;
 import flixel.animation.FlxAnimationController;
 import flixel.graphics.frames.FlxFrame;
+import flixel.math.FlxMath;
 import flixel.math.FlxRect;
 import flixel.util.FlxDestroyUtil;
 import flixel.util.FlxSignal.FlxTypedSignal;
@@ -38,6 +39,29 @@ class FlxAnimateController extends FlxAnimationController
 	{
 		super(sprite);
 		onFrameLabel.add(dispatchLabelEvents);
+	}
+
+	/**
+	 * How much of the time of the current frame has passed, negative when the animation goes backwards.
+	 * It's always 0 when the animation is stopped or when the next frame isn't the one beside the current one.
+	 */
+	public var frameFraction(get, never):Float;
+
+	@:access(flixel.animation.FlxAnimation)
+	function get_frameFraction():Float
+	{
+		final current = _curAnim;
+		if (current == null || current.finished || current.paused || current.frames == null)
+			return 0;
+
+		final step = current.reversed ? -1 : 1;
+		final position = current.curFrame;
+		final next = position + step;
+		if (next < 0 || next >= current.frames.length || current.frames[next] - current.frames[position] != step)
+			return 0;
+
+		final length = #if (flixel >= "5.3.0") current.getCurrentFrameDuration() #else current.delay #end;
+		return length <= 0 ? 0 : step * FlxMath.bound(current._frameTimer / length, 0, 1);
 	}
 
 	/**

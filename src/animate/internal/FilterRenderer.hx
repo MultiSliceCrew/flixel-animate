@@ -65,12 +65,12 @@ class FilterRenderer
 		var filters = frame._filters;
 		if (filters != null && filters.length > 0)
 		{
-			return _bakeFilters(filters, frame.getBounds(currentFrame, null, null, false), frame._filterQuality, (cam, mat) ->
+			return _bakeFilters(filters, frame.getBounds(currentFrame - frame.index, null, null, false), frame._filterQuality, (cam, mat) ->
 			{
 				if (maskedFrame != null)
 					maskedFrame.draw(cam, currentFrame, frame.index, mat);
 				else
-					frame._drawElements(cam, currentFrame, mat);
+					frame._drawContent(cam, currentFrame, mat);
 			});
 		}
 
@@ -98,7 +98,7 @@ class FilterRenderer
 		var masked:Null<BitmapData> = renderToBitmap((cam, mat) ->
 		{
 			cam.pixelPerfectRender = false;
-			frame._drawElements(cam, currentFrame, mat);
+			frame._drawContent(cam, currentFrame, mat);
 			cam.render();
 			if (cam.canvas.graphics.__bounds != null)
 				cam.canvas.graphics.__bounds = maskedBounds.copyToFlash(new Rectangle());
@@ -111,7 +111,7 @@ class FilterRenderer
 
 		var masker:Null<BitmapData> = renderToBitmap((cam, mat) ->
 		{
-			maskerFrame._drawElements(cam, currentFrame, mat);
+			maskerFrame._drawContent(cam, currentFrame, mat);
 			cam.render();
 			cam.canvas.graphics.__bounds = maskerBounds.copyToFlash(new Rectangle());
 		});
@@ -204,6 +204,8 @@ class FilterRenderer
 	{
 		final lastDirtyCall:Bool = Frame.__isDirtyCall;
 		Frame.__isDirtyCall = true;
+		final lastFraction:Float = Tween.frameFraction;
+		Tween.frameFraction = 0;
 
 		var cam = cameraPool.get();
 		var gfx = cam.canvas.graphics;
@@ -218,6 +220,7 @@ class FilterRenderer
 		matrixPool.release(matrix);
 
 		Frame.__isDirtyCall = lastDirtyCall;
+		Tween.frameFraction = lastFraction;
 
 		return bitmap;
 	}
@@ -585,8 +588,8 @@ class FilterRenderer
 		if (maskedBounds.isEmpty) // Empty instance, nothing to add here
 			return new AtlasInstance();
 
-		var masker = getBitmap((cam, mat) -> maskerFrame._drawElements(cam, currentFrame, mat), maskerBounds);
-		var masked = getBitmap((cam, mat) -> frame._drawElements(cam, currentFrame, mat), maskedBounds);
+		var masker = getBitmap((cam, mat) -> maskerFrame._drawContent(cam, currentFrame, mat), maskerBounds);
+		var masked = getBitmap((cam, mat) -> frame._drawContent(cam, currentFrame, mat), maskedBounds);
 
 		var intersectX = Math.max(maskerBounds.x, maskedBounds.x);
 		var intersectY = Math.max(maskerBounds.y, maskedBounds.y);

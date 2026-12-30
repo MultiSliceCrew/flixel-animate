@@ -67,9 +67,26 @@ var frames = FlxAnimateFrames.fromAnimate('path/to/atlas', {
    swfMode: false,                  // If to render like in a SWF file, rather than the Animate editor.
    cacheOnLoad: false,              // If to precache all animation filters and masks at once, rather than at runtime.
    filterQuality: MEDIUM            // Level of quality used to render filters. (HIGH, MEDIUM, LOW, RUDY)
-   onSymbolCreate: SymbolItem->Void // Function called when a symbol item is created, useful for hardcoded modifications.
+   onSymbolCreate: SymbolItem->Void, // Function called when a symbol item is created, useful for hardcoded modifications.
+   applyInterpolation: false        // If the tweens move on every game frame, instead of only on the frames of the animation.
 });
 ```
+
+### Tweens
+
+Classic tweens that were exported without being baked into frames are played with their ease, custom curve, rotation, scale and color.
+You can also make them with code:
+
+```haxe
+var keyframe = sprite.library.getSymbol("arm").timeline.getLayer("Layer 1").frames[0];
+keyframe.setTween(FlxEase.quadInOut).rotate = CLOCKWISE;
+```
+
+The elements of the keyframe move towards the ones of the next keyframe of its layer. ``applyInterpolation`` makes the movement as smooth as the game, whatever the frame rate of the animation is.
+
+### Looking inside an atlas
+
+``FlxAnimateInspector.inspect(text)`` reads an ``Animation.json`` without loading its pictures and gives its labels, symbols, frame rate, and the symbols and pictures that are missing.
 
 ## Installation
 

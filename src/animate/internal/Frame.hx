@@ -212,10 +212,10 @@ class Frame implements IFlxDestroyable
 		var tmpRect = FlxRect.get();
 
 		// Loop through the bounds of each element
-		rect = elements[0].getBounds(frameIndex, rect, matrix, includeFilters, useCachedBounds);
+		rect = _elementBounds(0, frameIndex, rect, matrix, includeFilters, useCachedBounds);
 		for (i in 1...elements.length)
 		{
-			tmpRect = elements[i].getBounds(frameIndex, tmpRect, matrix, includeFilters, useCachedBounds);
+			tmpRect = _elementBounds(i, frameIndex, tmpRect, matrix, includeFilters, useCachedBounds);
 			rect = Timeline.expandBounds(rect, tmpRect);
 		}
 
@@ -229,6 +229,39 @@ class Frame implements IFlxDestroyable
 
 		tmpRect.put();
 		return rect;
+	}
+
+	inline function _elementBounds(element:Int, frameIndex:Int, rect:FlxRect, matrix:Null<FlxMatrix>, includeFilters:Bool, useCachedBounds:Bool):FlxRect
+	{
+		return tween != null ? tween.getElementBounds(element, frameIndex, rect, matrix, includeFilters,
+			useCachedBounds) : elements[element].getBounds(frameIndex, rect, matrix, includeFilters, useCachedBounds);
+	}
+
+	/**
+	 * Makes the elements of the frame move towards the ones of the next keyframe of the layer.
+	 *
+	 * @param ease	Optional, ease of the movement, such as the ones from ``FlxEase``.
+	 * @return		The new ``Tween``, with the rest of its settings.
+	 */
+	public function setTween(?ease:Float->Float):Tween
+	{
+		tween = FlxDestroyUtil.destroy(tween);
+		tween = new Tween(this);
+		tween.easeFunction = ease;
+		setDirty();
+		return tween;
+	}
+
+	/**
+	 * Removes the tween of the frame, its elements stop moving.
+	 */
+	public function removeTween():Void
+	{
+		if (tween == null)
+			return;
+
+		tween = FlxDestroyUtil.destroy(tween);
+		setDirty();
 	}
 
 	public extern overload inline function setColorTransform(rMult:Float = 1, gMult:Float = 1, bMult:Float = 1, aMult:Float = 1, rOffset:Float = 0,
@@ -359,6 +392,9 @@ class Frame implements IFlxDestroyable
 	var _bakedFrames:BakedFramesVector;
 	var _bakedIndices:Array<Int>;
 
+	static inline final NOTHING_TO_DRAW:Int = -1;
+	static inline final NOT_BAKED:Int = -2;
+
 	function _bakeFrame(frameIndex:Int):Void
 	{
 		if (layer.parentLayer == null && (_filters == null || _filters.length == 0))
@@ -384,21 +420,12 @@ class Frame implements IFlxDestroyable
 					if (layer.parentLayer != null)
 					{
 						var frame = layer.parentLayer.getFrameAtIndex(this.index + i);
-						if (frame != null)
-						{
-							// if (frame.isSimpleRender())
-							// {
-							//	_bakedIndices.push(this.index - frame.index); // TODO: double check and fix this
-							// }
-							// else
-							// {
-							_bakedIndices.push(i);
-							// }
-						}
+						if (frame == null)
+							_bakedIndices.push(NOTHING_TO_DRAW);
+						else if (frame.isSimpleRender())
+							_bakedIndices.push(FlxMath.maxInt(frame.index - this.index, 0));
 						else
-						{
-							_bakedIndices.push(-1);
-						}
+							_bakedIndices.push(i);
 					}
 					else
 					{
@@ -413,12 +440,20 @@ class Frame implements IFlxDestroyable
 		}
 
 		frameIndex = _bakedIndices[frameIndex];
-		if (frameIndex == -1 || _bakedFrames[frameIndex] != null)
+		if (frameIndex < 0 || _bakedFrames[frameIndex] != null)
 			return;
 
 		var bakedFrame:Null<AtlasInstance> = FilterRenderer.bakeFrame(this, frameIndex + this.index, layer);
 		if (bakedFrame == null)
+		{
+			for (i in 0..._bakedIndices.length)
+			{
+				if (_bakedIndices[i] == frameIndex)
+					_bakedIndices[i] = NOT_BAKED;
+			}
+			_dirty = _hasPendingBakes();
 			return;
+		}
 
 		bakedFrame.parentFrame = this;
 		_bakedFrames[frameIndex] = bakedFrame;
@@ -426,13 +461,24 @@ class Frame implements IFlxDestroyable
 		if (bakedFrame.frame == null || bakedFrame.frame.frame.isEmpty)
 			bakedFrame.visible = false;
 
-		// All frames have been baked
-		if (_dirty && _bakedFrames.isFull())
-			_dirty = false;
+		_dirty = _hasPendingBakes();
+	}
+
+	function _hasPendingBakes():Bool
+	{
+		for (index in _bakedIndices)
+		{
+			if (index >= 0 && _bakedFrames[index] == null)
+				return true;
+		}
+		return false;
 	}
 
 	private function isSimpleRender():Bool
 	{
+		if (tween != null && tween.isActive())
+			return false;
+
 		for (element in elements)
 		{
 			if (element is SymbolInstance)
@@ -514,10 +560,10 @@ class Frame implements IFlxDestroyable
 		if (_bakedFrames != null)
 		{
 			var bakedIndex = _bakedIndices[currentFrame - this.index];
-			if (bakedIndex == -1)
+			if (bakedIndex == NOTHING_TO_DRAW)
 				return;
 
-			var bakedFrame = _bakedFrames[bakedIndex];
+			var bakedFrame = bakedIndex < 0 ? null : _bakedFrames[bakedIndex];
 			if (bakedFrame != null)
 			{
 				if (bakedFrame.visible)
@@ -526,13 +572,19 @@ class Frame implements IFlxDestroyable
 			}
 		}
 
+		_drawContent(camera, currentFrame, parentMatrix, command);
+	}
+
+	@:allow(animate.internal.FilterRenderer)
+	function _drawContent(camera:FlxCamera, currentFrame:Int, parentMatrix:FlxMatrix, ?command:AnimateDrawCommand)
+	{
 		if (tween != null)
 			tween.drawTransform(camera, currentFrame, parentMatrix, command);
 		else
 			_drawElements(camera, currentFrame, parentMatrix, command);
 	}
 
-	@:allow(animate.internal.FilterRenderer)
+	@:allow(animate.internal.Tween)
 	inline function _drawElements(camera:FlxCamera, currentFrame:Int, parentMatrix:FlxMatrix, ?command:AnimateDrawCommand)
 	{
 		for (element in elements)
@@ -546,6 +598,7 @@ class Frame implements IFlxDestroyable
 	{
 		elements = FlxDestroyUtil.destroyArray(elements);
 		sound = FlxDestroyUtil.destroy(sound);
+		tween = FlxDestroyUtil.destroy(tween);
 		drawCommand = FlxDestroyUtil.destroy(drawCommand);
 		_soundData = null;
 		layer = null;

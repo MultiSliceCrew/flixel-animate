@@ -302,6 +302,15 @@ class SymbolInstance extends AnimateElement<SymbolInstanceJson>
 			}
 		}
 
+		final fraction:Float = Tween.frameFraction;
+		if (fraction != 0 && (forced != null || getFrameIndex(index + 1, frameIndex) == libraryItem.timeline.currentFrame))
+		{
+			Tween.frameFraction = 0;
+			libraryItem.timeline.draw(camera, _mat, command);
+			Tween.frameFraction = fraction;
+			return;
+		}
+
 		libraryItem.timeline.draw(camera, _mat, command);
 	}
 

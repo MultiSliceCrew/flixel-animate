@@ -408,7 +408,11 @@ class FlxAnimate extends FlxSprite
 		else
 		#end
 		{
+			if (animate.internal.Tween.usesFraction)
+				animate.internal.Tween.frameFraction = anim.frameFraction;
+
 			timeline.draw(camera, matrix, command);
+			animate.internal.Tween.frameFraction = 0;
 			if (_lastDrawCamera == null || _lastDrawCamera == camera)
 			{
 				_lastDrawMatrix.copyFrom(matrix);
