@@ -84,6 +84,17 @@ keyframe.setTween(FlxEase.quadInOut).rotate = CLOCKWISE;
 
 The elements of the keyframe move towards the ones of the next keyframe of its layer. ``applyInterpolation`` makes the movement as smooth as the game, whatever the frame rate of the animation is.
 
+### Exporting to a spritesheet
+
+The animations of an atlas can be saved as a normal Sparrow spritesheet, with its filters, masks and colors already drawn. It makes more than one sheet when they don't fit in ``FlxAnimateBaker.maxPageSize``.
+
+```haxe
+FlxAnimateBaker.saveSparrow(sprite, 'export/character.png');
+FlxAnimateBaker.saveSparrow(sprite, 'export/character.png', ['idle', 'singLEFT'], 0.5);
+```
+
+``FlxAnimateBaker.toSparrow`` returns the XML and the bitmap of every sheet without saving them.
+
 ### Looking inside an atlas
 
 ``FlxAnimateInspector.inspect(text)`` reads an ``Animation.json`` without loading its pictures and gives its labels, symbols, frame rate, and the symbols and pictures that are missing.
