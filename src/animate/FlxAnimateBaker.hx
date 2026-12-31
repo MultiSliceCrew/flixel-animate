@@ -92,6 +92,12 @@ class BakedAtlas implements IFlxDestroyable
 	}
 }
 
+typedef SparrowSheet =
+{
+	xml:String,
+	bitmap:BitmapData
+}
+
 typedef BakeRequest =
 {
 	timeline:Timeline,
@@ -214,6 +220,79 @@ class FlxAnimateBaker
 			request.rect.put();
 		return atlas;
 	}
+
+	public static function toSparrow(sprite:FlxAnimate, ?animations:Array<String>, scale:Float = 1, imageName:String = "sheet"):Array<SparrowSheet>
+	{
+		final sheets:Array<SparrowSheet> = [];
+		final atlas = bake(sprite, animations, scale);
+		if (atlas == null)
+			return sheets;
+
+		final rows:Array<StringBuf> = [for (_ in atlas.pages) new StringBuf()];
+		for (name in animations ?? sprite.anim.getNameList())
+		{
+			final animation = sprite.anim.getByName(name);
+			if (animation == null || !(animation is FlxAnimateAnimation))
+				continue;
+			final timeline:Timeline = cast(animation, FlxAnimateAnimation).timeline;
+			final list:Array<BakedFrame> = [for (index in animation.frames) atlas.get(timeline, index)].filter(baked -> baked != null);
+			if (list.length == 0)
+				continue;
+
+			var left:Float = Math.POSITIVE_INFINITY;
+			var top:Float = Math.POSITIVE_INFINITY;
+			var right:Float = Math.NEGATIVE_INFINITY;
+			var bottom:Float = Math.NEGATIVE_INFINITY;
+			for (baked in list)
+			{
+				left = Math.min(left, baked.x * scale);
+				top = Math.min(top, baked.y * scale);
+				right = Math.max(right, baked.x * scale + baked.frame.frame.width);
+				bottom = Math.max(bottom, baked.y * scale + baked.frame.frame.height);
+			}
+
+			final fullWidth:Int = Math.ceil(right - left);
+			final fullHeight:Int = Math.ceil(bottom - top);
+			final title:String = StringTools.htmlEscape(name, true);
+			for (i => baked in list)
+			{
+				final area = baked.frame.frame;
+				final page:Int = atlas.pages.indexOf(baked.frame.parent);
+				final x:Int = -Math.round(baked.x * scale - left);
+				final y:Int = -Math.round(baked.y * scale - top);
+				rows[page].add('\t<SubTexture name="$title${StringTools.lpad(Std.string(i), "0", 4)}" x="${Std.int(area.x)}" y="${Std.int(area.y)}" width="${Std.int(area.width)}" height="${Std.int(area.height)}" frameX="$x" frameY="$y" frameWidth="$fullWidth" frameHeight="$fullHeight"/>\n');
+			}
+		}
+
+		for (i => page in atlas.pages)
+		{
+			final file:String = StringTools.htmlEscape(i == 0 ? imageName : '$imageName-${i + 1}', true);
+			final pixels = new BitmapData(page.width, page.height, true, 0);
+			pixels.draw(page.bitmap);
+			sheets.push({xml: '<?xml version="1.0" encoding="utf-8"?>\n<TextureAtlas imagePath="$file.png">\n${rows[i].toString()}</TextureAtlas>\n', bitmap: pixels});
+		}
+		atlas.destroy();
+		return sheets;
+	}
+
+	#if sys
+	public static function saveSparrow(sprite:FlxAnimate, path:String, ?animations:Array<String>, scale:Float = 1):Array<String>
+	{
+		final target:String = haxe.io.Path.withoutExtension(path);
+		final name:String = haxe.io.Path.withoutDirectory(target);
+		final saved:Array<String> = [];
+		for (i => sheet in toSparrow(sprite, animations, scale, name))
+		{
+			final file:String = i == 0 ? target : '$target-${i + 1}';
+			sys.io.File.saveContent('$file.xml', sheet.xml);
+			sys.io.File.saveBytes('$file.png', sheet.bitmap.encode(sheet.bitmap.rect, new openfl.display.PNGEncoderOptions()));
+			sheet.bitmap.dispose();
+			saved.push('$file.png');
+			saved.push('$file.xml');
+		}
+		return saved;
+	}
+	#end
 
 	static function pack(requests:Array<BakeRequest>, scale:Float):Int
 	{
